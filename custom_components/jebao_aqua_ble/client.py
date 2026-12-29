@@ -51,15 +51,26 @@ class JebaoBleClient:
         self,
         writes: list[dict[str, Any]],
         expect: dict[str, Any] | None = None,
+        previous: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Send writes in order (one frame each), then verify a fresh status read.
+        """Send writes in order (one frame each), then verify the device's report.
 
-        ``expect`` maps attribute names to the values the read-back must show;
-        a mismatch raises, so HA never publishes an unconfirmed state.
+        ``expect`` maps attribute names to values the read-back must show. A
+        matching one-field doser report can verify and publish that delta over
+        the previous complete snapshot; other writes require a fresh snapshot.
         """
         frames = [p.write_request(self.schema, 0, w) for w in writes]  # validate first
 
         async def op(session: _Session) -> dict[str, Any]:
+            expected = expect or {}
+            fast_doser_report = (
+                self.schema.product_key == p.PRODUCT_DOSER_56
+                and len(writes) == 1
+                and len(expected) == 1
+                and set(writes[0]) == set(expected)
+                and previous is not None
+                and all(attr.name in previous for attr in self.schema.attrs)
+            )
             for values in writes:
                 sn = next(_SN) & 0xFFFFFFFF
                 await session.write(p.write_request(self.schema, sn, values))
@@ -67,8 +78,40 @@ class JebaoBleClient:
                 await session.wait(
                     lambda f: f.cmd == p.CMD_BUSINESS_RSP and len(f.payload) == 4
                 )
-                await asyncio.sleep(0.2)
-            await asyncio.sleep(0.3)
+                if not fast_doser_report:
+                    await asyncio.sleep(0.2)
+
+            if fast_doser_report:
+                expected_attr, expected_value = next(iter(expected.items()))
+
+                def matches_write_report(frame: p.Frame) -> bool:
+                    if (
+                        frame.cmd not in (p.CMD_BUSINESS, p.CMD_BUSINESS_RSP)
+                        or len(frame.payload) <= 4
+                        or frame.payload[4] != p.P0_REPORT
+                    ):
+                        return False
+                    try:
+                        values = p.parse_business(self.schema, frame).values
+                    except p.ProtocolError:
+                        return False
+                    return (
+                        expected_attr in values
+                        and values[expected_attr] == expected_value
+                    )
+
+                try:
+                    async with asyncio.timeout(1.0):
+                        report = await session.wait(matches_write_report)
+                except TimeoutError:
+                    pass
+                else:
+                    values = p.parse_business(self.schema, report).values
+                    return {**previous, **values}
+
+            if not fast_doser_report:
+                await asyncio.sleep(0.3)
+            session.discard_deferred()
             try:
                 status = await self._read_status(session)
             except JebaoError as err:
@@ -143,6 +186,7 @@ class _Session:
         self._char: BleakGATTCharacteristic | None = None
         self._reasm = p.FrameReassembler()
         self._queue: asyncio.Queue[p.Frame] = asyncio.Queue()
+        self._deferred: list[p.Frame] = []
         self.recent_frames: list[str] = []
 
     async def __aenter__(self) -> "_Session":
@@ -202,6 +246,13 @@ class _Session:
                 await asyncio.sleep(0.05)
 
     async def wait(self, predicate: Callable[[p.Frame], bool]) -> p.Frame:
+        for index, frame in enumerate(self._deferred):
+            try:
+                if predicate(frame):
+                    return self._deferred.pop(index)
+            except p.ProtocolError:
+                continue
+
         async with asyncio.timeout(REPLY_TIMEOUT):
             while True:
                 frame = await self._queue.get()
@@ -209,7 +260,13 @@ class _Session:
                     if predicate(frame):
                         return frame
                 except p.ProtocolError:
-                    continue
+                    pass
+                self._deferred.append(frame)
+                del self._deferred[:-32]
+
+    def discard_deferred(self) -> None:
+        """Drop pre-query notifications before requesting a fresh snapshot."""
+        self._deferred.clear()
 
     async def login(self) -> None:
         await self.write(p.passcode_request())

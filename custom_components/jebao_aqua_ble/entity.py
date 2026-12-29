@@ -50,7 +50,7 @@ class JebaoEntity(CoordinatorEntity[JebaoCoordinator]):
         self, writes: list[dict[str, Any]], expect: dict[str, Any] | None = None
     ) -> None:
         try:
-            status = await self.coordinator.client.async_write(writes, expect)
+            status = await self.coordinator.client.async_write(writes, expect, self.data)
         except JebaoError as err:
             raise HomeAssistantError(f"{self.entity_id}: {err}") from err
         self.coordinator.publish(status)

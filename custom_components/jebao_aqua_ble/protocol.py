@@ -388,20 +388,22 @@ def decode_doser_schedule(raw: str | bytes) -> list[dict[str, int | str]]:
         raise ProtocolError(f"doser schedule needs 96 bytes, got {len(data)}")
 
     entries: list[dict[str, int | str]] = []
-    for offset in range(0, len(data), 4):
-        hour, minute, _reserved, dose_ml = data[offset : offset + 4]
-        if not (hour or minute or dose_ml):
-            continue
-        if hour > 23 or minute > 59 or dose_ml == 0:
-            continue
-        entries.append(
-            {
-                "time": f"{hour:02d}:{minute:02d}",
-                "hour": hour,
-                "minute": minute,
-                "dose_ml": dose_ml,
-            }
-        )
+    for offset in range(0, len(data), 8):
+        block = data[offset : offset + 8]
+        if not any(block):
+            break
+        for record_offset in (0, 4):
+            hour, minute, _reserved, dose_ml = block[record_offset : record_offset + 4]
+            if hour > 23 or minute > 59 or dose_ml == 0:
+                continue
+            entries.append(
+                {
+                    "time": f"{hour:02d}:{minute:02d}",
+                    "hour": hour,
+                    "minute": minute,
+                    "dose_ml": dose_ml,
+                }
+            )
     entries.sort(key=lambda item: (item["hour"], item["minute"]))
     return entries
 

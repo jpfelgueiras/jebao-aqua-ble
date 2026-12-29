@@ -31,11 +31,15 @@ The doser gets its own entities; it does not use the pump or wavemaker mode cont
 - Clock synchronization button.
 
 The related `jebao-bt` project parses each 96-byte `CHxSWTime` field as 24 four-byte
-records: hour, minute, reserved byte, and dose volume in mL. That record shape is consistent
-with the app field length and is used here for schedule display and the
-`jebao_aqua_ble.set_dosing_schedule` entity service. The service targets a channel schedule
-switch, requires its timer to be off, accepts up to 24 unique `{time, dose_ml}` entries, and
-verifies the write with a fresh status read. The reserved byte is written as zero.
+records: hour, minute, reserved byte, and dose volume in mL. It groups them as 12 eight-byte
+blocks and stops at the first all-zero block. That record shape is used here for schedule
+display and the `jebao_aqua_ble.set_dosing_schedule` entity service. When the interval setting
+is zero, the schedule sensor shows the next dose; otherwise it shows a compact dose-count and
+total-volume summary. The full schedule and volume per cycle remain in entity attributes. The
+service targets a channel schedule switch, requires its timer to be off, accepts up to 24
+unique `{time, dose_ml}` entries, and verifies the write with a fresh status read. The reserved
+byte is written as zero. The related project labels a nonzero interval as pause days, but that
+unit has not been confirmed for the Doser 5.6.
 
 ## Remaining live verification
 
@@ -45,6 +49,10 @@ entity mapping is still being checked against live values. The controller can se
 delta notifications and accept only a reply containing every schema attribute. If the device
 acknowledges a write but a complete read-back cannot be obtained, the command may still have
 changed the device; check its current state before retrying.
+
+For single-attribute doser writes, the integration can verify a matching delta report and
+merge it into the last complete status snapshot. This avoids waiting for the normal coordinator
+poll or a full status response after a manual dose, timer, or setting change.
 
 Schedule encoding is supported by a related Jebao integration, not a capture of this exact
 device. Confirm channel count, schedule display, calibration behavior, interval meaning, and

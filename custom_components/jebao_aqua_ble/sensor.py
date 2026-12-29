@@ -99,24 +99,60 @@ class JebaoDoserScheduleSensor(JebaoEntity, SensorEntity):
         except ProtocolError:
             return []
 
+    def _next_dose(
+        self, doses: list[dict[str, int | str]]
+    ) -> dict[str, int | str] | None:
+        if not doses:
+            return None
+        parts = decode_clock(self.data)
+        try:
+            now = (
+                datetime(*parts, tzinfo=dt_util.get_default_time_zone())
+                if parts
+                else dt_util.now()
+            )
+        except (IndexError, ValueError):
+            now = dt_util.now()
+        current_minute = now.hour * 60 + now.minute
+        return next(
+            (
+                dose
+                for dose in doses
+                if int(dose["hour"]) * 60 + int(dose["minute"]) > current_minute
+            ),
+            doses[0],
+        )
+
     @property
     def native_value(self) -> str:
         doses = self._doses()
         if not doses:
             return "No doses"
-        return "; ".join(f"{dose['time']} — {dose['dose_ml']} mL" for dose in doses)
+        interval = self.data.get(f"IntervalT{self._channel}")
+        if interval == 0:
+            dose = self._next_dose(doses)
+            if dose:
+                return f"Next: {dose['time']} — {dose['dose_ml']} mL"
+        total = sum(int(dose["dose_ml"]) for dose in doses)
+        return f"{len(doses)} doses, {total} mL per cycle"
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
         doses = self._doses()
-        return {
+        interval = self.data.get(f"IntervalT{self._channel}")
+        attrs: dict[str, object] = {
             "doses": doses,
             "dose_count": len(doses),
             "volume_per_cycle_ml": sum(int(dose["dose_ml"]) for dose in doses),
             "timer_enabled": bool(self.data.get(f"Timer{self._channel}ON")),
             "manual_channel_active": bool(self.data.get(f"channe{self._channel}")),
-            "interval_setting": self.data.get(f"IntervalT{self._channel}"),
+            "interval_setting": interval,
         }
+        next_dose = self._next_dose(doses) if interval == 0 else None
+        if next_dose:
+            attrs["next_dose_time"] = next_dose["time"]
+            attrs["next_dose_ml"] = next_dose["dose_ml"]
+        return attrs
 
 
 class JebaoDoserVolumeSensor(JebaoDoserScheduleSensor):

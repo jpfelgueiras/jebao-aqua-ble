@@ -21,7 +21,7 @@ defines `channelTTL` as 1–8, interval settings as 0–30, `Calib1` as 10–100
 
 The doser gets its own entities; it does not use the pump or wavemaker mode controls:
 
-- Main power, per-channel manual dosing, calibration start, and per-channel schedule enable
+- Main power, per-channel channel controls, calibration, and per-channel schedule enable
   switches.
 - Configured channel count, calibration amount, and per-channel gap setting numbers.
 - Calibration channel select.
@@ -56,8 +56,10 @@ poll or a full status response after a manual dose, timer, or setting change.
 
 Schedule encoding is supported by a related Jebao integration, not a capture of this exact
 device. Confirm channel count, schedule display, calibration behavior, interval meaning, and
-schedule write/read-back before treating those operations as verified. In particular, the
-manual-dose and calibration switches can run a dosing head.
+schedule write/read-back before treating those operations as verified. The APK shows separate
+master power and Channel N booleans; it does not establish that Channel N is a one-shot dosing
+command. The related integration also labels these as Channel N. Do not treat those switches as
+verified manual-dose controls until their behavior is observed on the pump.
 
 ## Capture notes
 

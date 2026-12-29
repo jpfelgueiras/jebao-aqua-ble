@@ -63,8 +63,9 @@ class JebaoBleClient:
 
         async def op(session: _Session) -> dict[str, Any]:
             expected = expect or {}
+            is_doser = self.schema.product_key == p.PRODUCT_DOSER_56
             fast_doser_report = (
-                self.schema.product_key == p.PRODUCT_DOSER_56
+                is_doser
                 and len(writes) == 1
                 and len(expected) == 1
                 and set(writes[0]) == set(expected)
@@ -73,11 +74,21 @@ class JebaoBleClient:
             )
             for values in writes:
                 sn = next(_SN) & 0xFFFFFFFF
+                if is_doser:
+                    _LOGGER.info(
+                        "%s: sending doser attribute write for %s",
+                        self.address,
+                        ", ".join(values),
+                    )
                 await session.write(p.write_request(self.schema, sn, values))
+                if is_doser:
+                    _LOGGER.info("%s: doser write sent; waiting for ACK", self.address)
                 # ACK is a bare 0094 + SN; the read-back is the real verification.
                 await session.wait(
                     lambda f: f.cmd == p.CMD_BUSINESS_RSP and len(f.payload) == 4
                 )
+                if is_doser:
+                    _LOGGER.info("%s: doser write ACK received", self.address)
                 if not fast_doser_report:
                     await asyncio.sleep(0.2)
 
@@ -104,9 +115,17 @@ class JebaoBleClient:
                     async with asyncio.timeout(1.0):
                         report = await session.wait(matches_write_report)
                 except TimeoutError:
-                    pass
+                    _LOGGER.warning(
+                        "%s: no matching doser delta report; falling back to full status",
+                        self.address,
+                    )
                 else:
                     values = p.parse_business(self.schema, report).values
+                    _LOGGER.info(
+                        "%s: matching doser delta confirmed attribute %s",
+                        self.address,
+                        expected_attr,
+                    )
                     return {**previous, **values}
 
             if not fast_doser_report:
@@ -126,6 +145,8 @@ class JebaoBleClient:
                 raise JebaoError(
                     f"{self.address}: write acknowledged but read-back shows {wrong}"
                 )
+            if is_doser:
+                _LOGGER.info("%s: doser write confirmed by full status", self.address)
             return status
 
         del frames

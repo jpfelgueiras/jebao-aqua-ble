@@ -60,49 +60,49 @@
         "name": "Run calibration"
       },
       "doser_channel_1": {
-        "name": "Channel 1 manual dosing"
+        "name": "Channel 1"
       },
       "doser_timer_1": {
         "name": "Channel 1 schedule"
       },
       "doser_channel_2": {
-        "name": "Channel 2 manual dosing"
+        "name": "Channel 2"
       },
       "doser_timer_2": {
         "name": "Channel 2 schedule"
       },
       "doser_channel_3": {
-        "name": "Channel 3 manual dosing"
+        "name": "Channel 3"
       },
       "doser_timer_3": {
         "name": "Channel 3 schedule"
       },
       "doser_channel_4": {
-        "name": "Channel 4 manual dosing"
+        "name": "Channel 4"
       },
       "doser_timer_4": {
         "name": "Channel 4 schedule"
       },
       "doser_channel_5": {
-        "name": "Channel 5 manual dosing"
+        "name": "Channel 5"
       },
       "doser_timer_5": {
         "name": "Channel 5 schedule"
       },
       "doser_channel_6": {
-        "name": "Channel 6 manual dosing"
+        "name": "Channel 6"
       },
       "doser_timer_6": {
         "name": "Channel 6 schedule"
       },
       "doser_channel_7": {
-        "name": "Channel 7 manual dosing"
+        "name": "Channel 7"
       },
       "doser_timer_7": {
         "name": "Channel 7 schedule"
       },
       "doser_channel_8": {
-        "name": "Channel 8 manual dosing"
+        "name": "Channel 8"
       },
       "doser_timer_8": {
         "name": "Channel 8 schedule"

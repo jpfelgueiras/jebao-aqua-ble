@@ -21,3 +21,7 @@ Add a dedicated doser schema and model type only after the product key and attri
 ## Capture notes
 
 The Jebao mobile app and Home Assistant integration compete for the controller's single BLE connection. Close the app before an integration session. Do not include Bluetooth addresses, passcodes, or unredacted device captures in public issues or commits.
+
+## Live-device observation
+
+Home Assistant discovered the candidate as an `XPG-GAgent` controller and created an integration entry. The first status read could not connect because the device had not advertised recently enough to remain in the scanner's connectable history. The product key and channel schema are still unknown; no dosing commands have been sent.

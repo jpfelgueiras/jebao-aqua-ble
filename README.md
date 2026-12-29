@@ -21,9 +21,9 @@ support is decided by its Gizwits product key, not by the name on the box.
 | | Bluetooth wavemaker | Bluetooth return pump | Bluetooth doser |
 |---|---|---|---|
 | Product key | `0bc0064708414a2593b2390ca9dbfff1` | `ef4649b70d9a4c0aac513df7c4803a2d` | `a97b4d69bc7b41648a10cec4e285d919` |
-| Tested | Two linked wavemakers | One pump | Doser 5.6 is under investigation |
-| Current support | Full controls | Full controls | Read-only experimental status probe |
-| Expected to work, not confirmed | **DWP** 3, 5, 9, 16<br>**DCW** 70, 90, 120, 150<br>**DLW** 5, 10, 20, 30<br>**DMP**, Bluetooth-only versions | **DEP** 5000, 6500, 8500, 10000 | Attribute layout not verified |
+| Tested | Two linked wavemakers | One pump | Doser 5.6 advertisement and product key |
+| Current support | Full controls | Full controls | Experimental status, channel controls and schedules |
+| Expected to work, not confirmed | **DWP** 3, 5, 9, 16<br>**DCW** 70, 90, 120, 150<br>**DLW** 5, 10, 20, 30<br>**DMP**, Bluetooth-only versions | **DEP** 5000, 6500, 8500, 10000 | APK schema matches observed packet size; entities and writes need live validation |
 
 The controllers do not report their model name, so the tested units are listed by type. The
 "expected" models are sold as Bluetooth-controlled and use the Jebao Aqua app. The DWP, DCW
@@ -35,8 +35,9 @@ and DLW manual also describes the same modes and limits as the tested wavemakers
   Wi-Fi + Bluetooth too. Try
   [jebao_aqua-homeassistant](https://github.com/chrisc123/jebao_aqua-homeassistant).
 - Other Bluetooth devices: lights, feeders, filters and pond pumps. They may still be
-  discovered, because they use the same Bluetooth name. Do not add them. The Doser 5.6
-  profile is experimental and read-only; its channel and schedule values are unverified.
+  discovered, because they use the same Bluetooth name. Do not add them. Doser 5.6 support
+  is experimental; see [doser support notes](docs/doser-support.md) for what has and has not
+  been confirmed.
 
 Does yours work, or not? Please
 [open an issue](https://github.com/a-monteiro/jebao-aqua-ble/issues) with the model printed
@@ -50,6 +51,9 @@ on the controller, so it can be listed here.
 - **24-hour program:** turn the pump's own schedule on or off, see it, and replace it.
 - **Pause Bluetooth:** frees the pump for the Jebao app for 30 minutes.
 - **Fault** sensor, clock offset, and a button to set the pump's clock.
+- **Doser 5.6 (experimental):** manual channel switches, schedule timers and readings,
+  calibration settings, channel intervals, and fault status. Schedule writes require the
+  timer to be off and are read back from the device.
 
 Home Assistant connects to each device once a minute, reads it and disconnects. Every
 change is read back from the pump before Home Assistant shows it.

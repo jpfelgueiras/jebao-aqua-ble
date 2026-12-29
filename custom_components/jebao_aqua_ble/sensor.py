@@ -5,13 +5,13 @@ from datetime import datetime
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory, UnitOfTime
+from homeassistant.const import EntityCategory, UnitOfTime, UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .entity import JebaoEntity
-from .protocol import PRODUCT_DOSER_56, decode_clock
+from .protocol import PRODUCT_DOSER_56, ProtocolError, decode_clock, decode_doser_schedule
 
 
 async def async_setup_entry(
@@ -19,7 +19,18 @@ async def async_setup_entry(
 ) -> None:
     c = entry.runtime_data
     if c.client.schema.product_key == PRODUCT_DOSER_56:
-        async_add_entities([JebaoDoserProbe(c, entry, "doser_probe")])
+        entities: list[SensorEntity] = [
+            JebaoDoserProbe(c, entry, "doser_status"),
+            JebaoDoserCalibrationTime(c, entry, "doser_calibration_time"),
+        ]
+        for channel in range(1, 9):
+            entities.extend(
+                [
+                    JebaoDoserScheduleSensor(c, entry, channel),
+                    JebaoDoserVolumeSensor(c, entry, channel),
+                ]
+            )
+        async_add_entities(entities)
         return
     entities: list[SensorEntity] = [
         JebaoFeedEnds(c, entry, "feeding_ends"),
@@ -31,15 +42,15 @@ async def async_setup_entry(
 
 
 class JebaoDoserProbe(JebaoEntity, SensorEntity):
-    """Read-only snapshot while the Doser 5.6 attribute layout is verified."""
+    """Diagnostic status based on the APK-defined doser attribute layout."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
-    _attr_icon = "mdi:flask-outline"
-    _requires = ("SwitchON",)
+    _attr_icon = "mdi:check-network-outline"
+    _requires = ("switch", "channelTTL", "CALSet", "time1", "YMDData", "HMSData")
 
     @property
     def native_value(self) -> str:
-        return "received"
+        return "online"
 
     @property
     def extra_state_attributes(self) -> dict[str, object]:
@@ -54,11 +65,91 @@ class JebaoDoserProbe(JebaoEntity, SensorEntity):
             if key.startswith("CH") and key.endswith("SWTime") and isinstance(value, str)
         }
         return {
-            "read_only": True,
-            "schema_verified": False,
+            "device_powered": bool(self.data.get("switch")),
+            "channel_count": self.data.get("channelTTL"),
+            "calibration_channel": self.data.get("CALSet"),
+            "calibration_time_seconds": self.data.get("time1"),
             "scalar_fields": scalar_fields,
             "schedule_field_lengths_bytes": schedule_lengths,
+            "schema_source": "Jebao Aqua 3.4.76 APK product configuration",
         }
+
+
+class JebaoDoserScheduleSensor(JebaoEntity, SensorEntity):
+    """Readable channel schedule, parsed from the app's 96-byte field."""
+
+    _attr_icon = "mdi:calendar-clock"
+
+    def __init__(self, coordinator, entry, channel: int) -> None:
+        super().__init__(coordinator, entry, f"doser_schedule_{channel}")
+        self._channel = channel
+        self._schedule_attr = f"CH{channel}SWTime"
+        self._requires = (self._schedule_attr, "channelTTL")
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._channel <= int(self.data.get("channelTTL", 0))
+
+    def _doses(self) -> list[dict[str, int | str]]:
+        raw = self.data.get(self._schedule_attr)
+        if not isinstance(raw, (str, bytes)):
+            return []
+        try:
+            return decode_doser_schedule(raw)
+        except ProtocolError:
+            return []
+
+    @property
+    def native_value(self) -> str:
+        doses = self._doses()
+        if not doses:
+            return "No doses"
+        return "; ".join(f"{dose['time']} — {dose['dose_ml']} mL" for dose in doses)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object]:
+        doses = self._doses()
+        return {
+            "doses": doses,
+            "dose_count": len(doses),
+            "volume_per_cycle_ml": sum(int(dose["dose_ml"]) for dose in doses),
+            "timer_enabled": bool(self.data.get(f"Timer{self._channel}ON")),
+            "manual_channel_active": bool(self.data.get(f"channe{self._channel}")),
+            "interval_setting": self.data.get(f"IntervalT{self._channel}"),
+        }
+
+
+class JebaoDoserVolumeSensor(JebaoDoserScheduleSensor):
+    """Sum of configured doses in one channel's daily/cycle schedule."""
+
+    _attr_device_class = SensorDeviceClass.VOLUME
+    _attr_native_unit_of_measurement = UnitOfVolume.MILLILITERS
+    _attr_icon = "mdi:water-outline"
+
+    def __init__(self, coordinator, entry, channel: int) -> None:
+        JebaoEntity.__init__(self, coordinator, entry, f"doser_volume_{channel}")
+        self._channel = channel
+        self._schedule_attr = f"CH{channel}SWTime"
+        self._requires = (self._schedule_attr, "channelTTL")
+
+    @property
+    def native_value(self) -> int:
+        return sum(int(dose["dose_ml"]) for dose in self._doses())
+
+
+class JebaoDoserCalibrationTime(JebaoEntity, SensorEntity):
+    """Measured duration from the app's calibration process, in seconds."""
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:timer-outline"
+    _requires = ("time1",)
+
+    @property
+    def native_value(self) -> int | None:
+        value = self.data.get("time1")
+        return int(value) if value is not None else None
 
 
 class JebaoFeedEnds(JebaoEntity, SensorEntity):

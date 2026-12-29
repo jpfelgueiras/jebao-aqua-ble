@@ -34,8 +34,8 @@ CHAR_UUID = "0000abf7-0000-1000-8000-00805f9b34fb"
 
 PRODUCT_PUMP = "ef4649b70d9a4c0aac513df7c4803a2d"
 PRODUCT_WAVEMAKER = "0bc0064708414a2593b2390ca9dbfff1"
-# Seen on the user's Bluetooth Doser 5.6. Its P0 schema has not been captured;
-# this profile is an explicitly read-only probe based on public 4/5-head schemas.
+# Seen on the user's Bluetooth Doser 5.6. The matching product definition was
+# recovered from the Jebao Aqua 3.4.76 APK.
 PRODUCT_DOSER_56 = "a97b4d69bc7b41648a10cec4e285d919"
 
 
@@ -145,6 +145,7 @@ class Schema:
     attrs: tuple[Attr, ...]
     enums: dict[str, tuple[str, ...]] = field(default_factory=dict)
     bitmap_size: int | None = None
+    power_attr: str = "SwitchON"
 
     @property
     def bitmap_len(self) -> int:
@@ -205,29 +206,29 @@ WAVEMAKER_SCHEMA = Schema(
     },
 )
 
-# Experimental Doser 5.6 profile. Public Jebao 4/5-head definitions provide the
-# provisional layout. The live report length currently supports fields 0–39;
-# every field remains read-only until the 5.6 schema is confirmed.
-_DOSER_ATTRS = _attrs(
-    [("SwitchON", "bool", 1)]
+# Jebao Aqua 3.4.76 productConfig for PRODUCT_DOSER_56 defines this exact
+# var_len attribute order. Its 790-byte data area matches the live P0 report.
+_DOSER_SPEC = (
+    [("switch", "bool", 1)]
     + [(f"channe{i}", "bool", 1) for i in range(1, 9)]
     + [(f"Timer{i}ON", "bool", 1) for i in range(1, 9)]
-    + [("CALSW", "bool", 1), ("CALSet", "enum", 3)]
+    + [("CALSW", "bool", 1), ("OpenCircuit", "bool", 1),
+       ("Fault_UART", "bool", 1), ("CALSet", "enum", 3)]
     + [("channelTTL", "uint8", 1)]
     + [(f"IntervalT{i}", "uint8", 1) for i in range(1, 9)]
-    + [("Calib1", "uint8", 1)]
+    + [("Calib1", "uint8", 1), ("time1", "uint8", 1)]
     + [(f"CH{i}SWTime", "binary", 96) for i in range(1, 9)]
-    + [("YMDData", "binary", 4), ("HMSData", "binary", 4), ("time1", "uint8", 1),
-       ("OpenCircuit", "bool", 1), ("Fault_UART", "bool", 1)]
+    + [("YMDData", "binary", 4), ("HMSData", "binary", 4)]
 )
+_DOSER_READ_ONLY = {"OpenCircuit", "Fault_UART", "time1"}
 DOSER_SCHEMA = Schema(
     PRODUCT_DOSER_56,
-    "Bluetooth dosing pump (experimental read-only)",
-    # The live report has 790 data bytes, exactly covering fields 0–39.
-    # Keep the observed six-byte bitmap while omitting the two trailing
-    # fault flags present in the public 4/5-head definitions.
-    tuple(replace(a, writable=False) for a in _DOSER_ATTRS[:40]),
+    "Bluetooth dosing pump (Doser 5.6)",
+    tuple(replace(a, writable=a.name not in _DOSER_READ_ONLY)
+          for a in _attrs(_DOSER_SPEC)),
+    {"CALSet": tuple(f"channel_{i}" for i in range(1, 9))},
     bitmap_size=6,
+    power_attr="switch",
 )
 
 SCHEMAS = {s.product_key: s for s in (PUMP_SCHEMA, WAVEMAKER_SCHEMA, DOSER_SCHEMA)}
@@ -353,7 +354,7 @@ def write_request(schema: Schema, sn: int, values: dict[str, Any]) -> bytes:
 
 
 def set_power(schema: Schema, sn: int, on: bool) -> bytes:
-    return write_request(schema, sn, {"SwitchON": bool(on)})
+    return write_request(schema, sn, {schema.power_attr: bool(on)})
 
 
 def clock_values(year: int, month: int, day: int, hour: int, minute: int, second: int) -> dict[str, bytes]:
@@ -371,6 +372,57 @@ def decode_clock(values: dict[str, Any]) -> tuple[int, int, int, int, int, int] 
     except (KeyError, ValueError):
         return None
     return ymd[0] * 100 + ymd[1], ymd[2], ymd[3], hms[1], hms[2], hms[3]
+
+
+def decode_doser_schedule(raw: str | bytes) -> list[dict[str, int | str]]:
+    """Decode the app's 96-byte CHxSWTime value into timed doses.
+
+    Each four-byte record stores hour, minute, a reserved byte, and volume in
+    millilitres. Two records make the eight-byte chunks used by the app.
+    """
+    try:
+        data = bytes.fromhex(raw) if isinstance(raw, str) else bytes(raw)
+    except ValueError as err:
+        raise ProtocolError("doser schedule is not valid hex") from err
+    if len(data) != 96:
+        raise ProtocolError(f"doser schedule needs 96 bytes, got {len(data)}")
+
+    entries: list[dict[str, int | str]] = []
+    for offset in range(0, len(data), 4):
+        hour, minute, _reserved, dose_ml = data[offset : offset + 4]
+        if not (hour or minute or dose_ml):
+            continue
+        if hour > 23 or minute > 59 or dose_ml == 0:
+            continue
+        entries.append(
+            {
+                "time": f"{hour:02d}:{minute:02d}",
+                "hour": hour,
+                "minute": minute,
+                "dose_ml": dose_ml,
+            }
+        )
+    entries.sort(key=lambda item: (item["hour"], item["minute"]))
+    return entries
+
+
+def encode_doser_schedule(entries: list[tuple[int, int, int]]) -> bytes:
+    """Encode (hour, minute, millilitres) records for a CHxSWTime field."""
+    if len(entries) > 24:
+        raise ProtocolError("doser schedule supports at most 24 doses")
+    out = bytearray(96)
+    seen: set[tuple[int, int]] = set()
+    for index, (hour, minute, dose_ml) in enumerate(entries):
+        if not 0 <= hour <= 23 or not 0 <= minute <= 59:
+            raise ProtocolError("doser schedule time is outside the day")
+        if not 1 <= dose_ml <= 255:
+            raise ProtocolError("doser dose must be between 1 and 255 mL")
+        if (hour, minute) in seen:
+            raise ProtocolError("doser schedule cannot contain duplicate times")
+        seen.add((hour, minute))
+        offset = index * 4
+        out[offset : offset + 4] = bytes((hour, minute, 0, dose_ml))
+    return bytes(out)
 
 
 # ---------------------------------------------------------------- program

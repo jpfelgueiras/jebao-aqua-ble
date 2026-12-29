@@ -24,6 +24,7 @@ class _Spec:
     master_only: bool = False
     modes: tuple[str, ...] | None = None  # wave modes where the value applies
     category: EntityCategory | None = None
+    channel: int | None = None
 
 
 # Ranges follow the official app's sliders (not the wider schema limits).
@@ -40,12 +41,26 @@ WAVEMAKER = (
           master_only=True, category=EntityCategory.CONFIG),
 )
 
+DOSER = (
+    _Spec("doser_channel_count", "channelTTL", 1, 8, None, "mdi:counter",
+          category=EntityCategory.CONFIG),
+    _Spec("doser_calibration_amount", "Calib1", 10, 100, None, "mdi:water-outline",
+          category=EntityCategory.CONFIG),
+) + tuple(
+    _Spec(
+        f"doser_interval_{channel}", f"IntervalT{channel}", 0, 30, None,
+        "mdi:calendar-clock", category=EntityCategory.CONFIG, channel=channel,
+    )
+    for channel in range(1, 9)
+)
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     c = entry.runtime_data
     if c.client.schema.product_key == PRODUCT_DOSER_56:
+        async_add_entities(JebaoNumber(c, entry, spec) for spec in DOSER)
         return
     specs = PUMP if c.client.schema.model.endswith("pump") else WAVEMAKER
     async_add_entities(JebaoNumber(c, entry, s) for s in specs)
@@ -72,6 +87,8 @@ class JebaoNumber(JebaoEntity, NumberEntity):
         if not super().available:
             return False
         if self.spec.master_only and self.data.get("Linkage") == "slave":
+            return False
+        if self.spec.channel is not None and self.spec.channel > int(self.data.get("channelTTL", 0)):
             return False
         return self.spec.modes is None or self.data.get("Mode") in self.spec.modes
 

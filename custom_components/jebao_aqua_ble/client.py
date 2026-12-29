@@ -44,7 +44,8 @@ class JebaoBleClient:
         return await self._run(self._read_status)
 
     async def async_set_power(self, on: bool) -> dict[str, Any]:
-        return await self.async_write([{"SwitchON": bool(on)}], {"SwitchON": bool(on)})
+        attr = self.schema.power_attr
+        return await self.async_write([{attr: bool(on)}], {attr: bool(on)})
 
     async def async_write(
         self,
@@ -107,9 +108,10 @@ class JebaoBleClient:
                 f"cmd={frame.cmd:04x} p0={frame.payload[4]:02x} "
                 f"payload={len(frame.payload)} bitmap={bitmap}: {err}"
             ) from err
-        if "SwitchON" not in msg.values:
+        power_attr = self.schema.power_attr
+        if power_attr not in msg.values:
             raise JebaoError(
-                f"{self.address}: status reply without SwitchON; "
+                f"{self.address}: status reply without {power_attr}; "
                 f"cmd={frame.cmd:04x} p0={frame.payload[4]:02x} "
                 f"payload={len(frame.payload)}"
             )

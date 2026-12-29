@@ -1,4 +1,4 @@
-"""Power, feeding and Bluetooth pause switches for Jebao pumps and wavemakers."""
+"""Power and device control switches for Jebao pumps, wavemakers and dosers."""
 from __future__ import annotations
 
 from datetime import time
@@ -27,6 +27,7 @@ from .protocol import (
     active_faults,
     clock_values,
     decode_program,
+    encode_doser_schedule,
     normalise_program,
     program_values,
     start_program_writes,
@@ -56,6 +57,41 @@ async def async_setup_entry(
 ) -> None:
     c = entry.runtime_data
     if c.client.schema.product_key == PRODUCT_DOSER_56:
+        entities: list[SwitchEntity] = [
+            JebaoDoserSwitch(c, entry, "doser_power", "switch"),
+            JebaoPauseSwitch(c, entry, "pause_bluetooth"),
+            JebaoDoserSwitch(c, entry, "doser_calibration", "CALSW"),
+        ]
+        for channel in range(1, 9):
+            entities.extend(
+                [
+                    JebaoDoserSwitch(
+                        c, entry, f"doser_channel_{channel}", f"channe{channel}", channel
+                    ),
+                    JebaoDoserTimerSwitch(c, entry, channel),
+                ]
+            )
+        async_add_entities(entities)
+        entity_platform.async_get_current_platform().async_register_entity_service(
+            "set_dosing_schedule",
+            {
+                vol.Optional("doses", default=[]): vol.All(
+                    cv.ensure_list,
+                    vol.Length(max=24),
+                    [
+                        vol.Schema(
+                            {
+                                vol.Required("time"): cv.time,
+                                vol.Required("dose_ml"): vol.All(
+                                    cv.positive_int, vol.Range(max=255)
+                                ),
+                            }
+                        )
+                    ],
+                )
+            },
+            "async_set_dosing_schedule",
+        )
         return
     async_add_entities(
         [
@@ -73,6 +109,63 @@ async def async_setup_entry(
         },
         "async_set_schedule",
     )
+
+
+class JebaoDoserSwitch(JebaoEntity, SwitchEntity):
+    """Writable doser bool attribute, such as a channel or calibration switch."""
+
+    def __init__(self, coordinator, entry, key: str, attr: str, channel: int | None = None):
+        super().__init__(coordinator, entry, key)
+        self._attribute = attr
+        self._channel = channel
+        self._requires = (attr, "channelTTL") if channel is not None else (attr,)
+
+    @property
+    def available(self) -> bool:
+        return super().available and (
+            self._channel is None or self._channel <= int(self.data.get("channelTTL", 0))
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.data.get(self._attribute)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._write([{self._attribute: True}], {self._attribute: True})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._write([{self._attribute: False}], {self._attribute: False})
+
+
+class JebaoDoserTimerSwitch(JebaoDoserSwitch):
+    """Enable one channel's stored dosing schedule and edit it while stopped."""
+
+    def __init__(self, coordinator, entry, channel: int) -> None:
+        super().__init__(coordinator, entry, f"doser_timer_{channel}", f"Timer{channel}ON", channel)
+        self._channel_number = channel
+
+    async def async_set_dosing_schedule(self, doses: list[dict[str, Any]]) -> None:
+        """Replace this channel's schedule while its timer is disabled."""
+        if not self.available:
+            raise ServiceValidationError(f"{self.entity_id}: doser status is unavailable")
+        if self.is_on:
+            raise ServiceValidationError(
+                f"{self.entity_id}: turn off the channel timer before changing its schedule"
+            )
+        entries = sorted(
+            (
+                item["time"].hour,
+                item["time"].minute,
+                int(item["dose_ml"]),
+            )
+            for item in doses
+        )
+        try:
+            packed = encode_doser_schedule(entries)
+        except ProtocolError as err:
+            raise ServiceValidationError(f"{self.entity_id}: {err}") from err
+        attr = f"CH{self._channel_number}SWTime"
+        await self._write([{attr: packed}], {attr: packed.hex()})
 
 
 class JebaoPowerSwitch(JebaoEntity, SwitchEntity):

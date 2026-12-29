@@ -13,7 +13,7 @@
           "model": {
             "pump": "Return pump",
             "wavemaker": "Wavemaker",
-            "doser_read_only": "Doser (experimental read-only)"
+            "doser_read_only": "Dosing pump (experimental)"
           }
         }
       },
@@ -27,7 +27,7 @@
           "model": {
             "pump": "Return pump",
             "wavemaker": "Wavemaker",
-            "doser_read_only": "Doser (experimental read-only)"
+            "doser_read_only": "Dosing pump (experimental)"
           }
         }
       }
@@ -52,6 +52,60 @@
       },
       "program": {
         "name": "Program"
+      },
+      "doser_power": {
+        "name": "Doser power"
+      },
+      "doser_calibration": {
+        "name": "Run calibration"
+      },
+      "doser_channel_1": {
+        "name": "Channel 1 manual dosing"
+      },
+      "doser_timer_1": {
+        "name": "Channel 1 schedule"
+      },
+      "doser_channel_2": {
+        "name": "Channel 2 manual dosing"
+      },
+      "doser_timer_2": {
+        "name": "Channel 2 schedule"
+      },
+      "doser_channel_3": {
+        "name": "Channel 3 manual dosing"
+      },
+      "doser_timer_3": {
+        "name": "Channel 3 schedule"
+      },
+      "doser_channel_4": {
+        "name": "Channel 4 manual dosing"
+      },
+      "doser_timer_4": {
+        "name": "Channel 4 schedule"
+      },
+      "doser_channel_5": {
+        "name": "Channel 5 manual dosing"
+      },
+      "doser_timer_5": {
+        "name": "Channel 5 schedule"
+      },
+      "doser_channel_6": {
+        "name": "Channel 6 manual dosing"
+      },
+      "doser_timer_6": {
+        "name": "Channel 6 schedule"
+      },
+      "doser_channel_7": {
+        "name": "Channel 7 manual dosing"
+      },
+      "doser_timer_7": {
+        "name": "Channel 7 schedule"
+      },
+      "doser_channel_8": {
+        "name": "Channel 8 manual dosing"
+      },
+      "doser_timer_8": {
+        "name": "Channel 8 schedule"
       }
     },
     "number": {
@@ -66,6 +120,36 @@
       },
       "feed_duration": {
         "name": "Feed duration"
+      },
+      "doser_interval_1": {
+        "name": "Channel 1 gap setting"
+      },
+      "doser_interval_2": {
+        "name": "Channel 2 gap setting"
+      },
+      "doser_interval_3": {
+        "name": "Channel 3 gap setting"
+      },
+      "doser_interval_4": {
+        "name": "Channel 4 gap setting"
+      },
+      "doser_interval_5": {
+        "name": "Channel 5 gap setting"
+      },
+      "doser_interval_6": {
+        "name": "Channel 6 gap setting"
+      },
+      "doser_interval_7": {
+        "name": "Channel 7 gap setting"
+      },
+      "doser_interval_8": {
+        "name": "Channel 8 gap setting"
+      },
+      "doser_channel_count": {
+        "name": "Configured channel count"
+      },
+      "doser_calibration_amount": {
+        "name": "Calibration amount"
       }
     },
     "select": {
@@ -84,6 +168,19 @@
           "pulse": "Pulse",
           "cross_flow": "Cross-flow"
         }
+      },
+      "doser_calibration_channel": {
+        "name": "Calibration channel",
+        "state": {
+          "channel_1": "Channel 1",
+          "channel_2": "Channel 2",
+          "channel_3": "Channel 3",
+          "channel_4": "Channel 4",
+          "channel_5": "Channel 5",
+          "channel_6": "Channel 6",
+          "channel_7": "Channel 7",
+          "channel_8": "Channel 8"
+        }
       }
     },
     "binary_sensor": {
@@ -92,6 +189,9 @@
       },
       "program": {
         "name": "Program"
+      },
+      "doser_problem": {
+        "name": "Doser fault"
       }
     },
     "sensor": {
@@ -109,8 +209,59 @@
           "slave": "Slave"
         }
       },
-      "doser_probe": {
-        "name": "Doser status probe"
+      "doser_schedule_1": {
+        "name": "Channel 1 schedule details"
+      },
+      "doser_volume_1": {
+        "name": "Channel 1 volume per cycle"
+      },
+      "doser_schedule_2": {
+        "name": "Channel 2 schedule details"
+      },
+      "doser_volume_2": {
+        "name": "Channel 2 volume per cycle"
+      },
+      "doser_schedule_3": {
+        "name": "Channel 3 schedule details"
+      },
+      "doser_volume_3": {
+        "name": "Channel 3 volume per cycle"
+      },
+      "doser_schedule_4": {
+        "name": "Channel 4 schedule details"
+      },
+      "doser_volume_4": {
+        "name": "Channel 4 volume per cycle"
+      },
+      "doser_schedule_5": {
+        "name": "Channel 5 schedule details"
+      },
+      "doser_volume_5": {
+        "name": "Channel 5 volume per cycle"
+      },
+      "doser_schedule_6": {
+        "name": "Channel 6 schedule details"
+      },
+      "doser_volume_6": {
+        "name": "Channel 6 volume per cycle"
+      },
+      "doser_schedule_7": {
+        "name": "Channel 7 schedule details"
+      },
+      "doser_volume_7": {
+        "name": "Channel 7 volume per cycle"
+      },
+      "doser_schedule_8": {
+        "name": "Channel 8 schedule details"
+      },
+      "doser_volume_8": {
+        "name": "Channel 8 volume per cycle"
+      },
+      "doser_status": {
+        "name": "Doser status"
+      },
+      "doser_calibration_time": {
+        "name": "Calibration run time"
       }
     },
     "button": {
@@ -131,6 +282,16 @@
         "start_program": {
           "name": "Start program",
           "description": "Turns the program on or off after saving. Leave empty to keep it as it is."
+        }
+      }
+    },
+    "set_dosing_schedule": {
+      "name": "Set dosing schedule",
+      "description": "Replaces one channel schedule. Its timer must be off while editing.",
+      "fields": {
+        "doses": {
+          "name": "Doses",
+          "description": "Up to 24 time and volume entries. Leave empty to clear the schedule."
         }
       }
     }
@@ -175,6 +336,17 @@
       "options": {
         "pulse": "Pulse",
         "cross_flow": "Cross-flow"
+      }
+    },
+    "doses": {
+      "fields": {
+        "time": {
+          "name": "Time"
+        },
+        "dose_ml": {
+          "name": "Dose volume",
+          "description": "1–255 mL per scheduled dose."
+        }
       }
     }
   }

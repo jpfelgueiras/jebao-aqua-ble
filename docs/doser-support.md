@@ -40,7 +40,12 @@ verifies the write with a fresh status read. The reserved byte is written as zer
 ## Remaining live verification
 
 The product configuration and total packet size are exact evidence for the layout, but the
-new entity mapping and write paths have not yet been reloaded against the live Doser 5.6.
+entity mapping is still being checked against live values. The controller can send short
+`P0_REPORT` delta notifications as well as a complete status snapshot. Status reads now ignore
+delta notifications and accept only a reply containing every schema attribute. If the device
+acknowledges a write but a complete read-back cannot be obtained, the command may still have
+changed the device; check its current state before retrying.
+
 Schedule encoding is supported by a related Jebao integration, not a capture of this exact
 device. Confirm channel count, schedule display, calibration behavior, interval meaning, and
 schedule write/read-back before treating those operations as verified. In particular, the

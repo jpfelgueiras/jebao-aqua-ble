@@ -619,6 +619,23 @@ def parse_business(schema: Schema, frame: Frame) -> BusinessMessage:
     return BusinessMessage(sn, action, {})
 
 
+def is_full_status(schema: Schema, frame: Frame) -> bool:
+    """Whether a business frame contains every schema attribute.
+
+    P0_REPORT also carries short per-attribute change notifications; those
+    partial reports must not satisfy a full status read.
+    """
+    if frame.cmd not in (CMD_BUSINESS, CMD_BUSINESS_RSP) or len(frame.payload) <= 4:
+        return False
+    if frame.payload[4] not in (P0_READ_REPLY, P0_REPORT):
+        return False
+    try:
+        values = parse_business(schema, frame).values
+    except ProtocolError:
+        return False
+    return all(attr.name in values for attr in schema.attrs)
+
+
 # ---------------------------------------------------------------- advertising
 
 def parse_advertisement(manufacturer_data: dict[int, bytes]) -> dict[str, Any]:

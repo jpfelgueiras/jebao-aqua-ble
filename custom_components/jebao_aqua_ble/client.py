@@ -69,7 +69,13 @@ class JebaoBleClient:
                 )
                 await asyncio.sleep(0.2)
             await asyncio.sleep(0.3)
-            status = await self._read_status(session)
+            try:
+                status = await self._read_status(session)
+            except JebaoError as err:
+                raise JebaoError(
+                    f"{self.address}: write acknowledged, but full status read-back "
+                    f"failed; device state may have changed ({err})"
+                ) from err
             wrong = {
                 k: status.get(k) for k, v in (expect or {}).items() if status.get(k) != v
             }
@@ -87,12 +93,9 @@ class JebaoBleClient:
     async def _read_status(self, session: "_Session") -> dict[str, Any]:
         sn = next(_SN) & 0xFFFFFFFF
         await session.write(p.status_query(self.schema, sn))
+
         try:
-            frame = await session.wait(
-                lambda f: f.cmd in (p.CMD_BUSINESS, p.CMD_BUSINESS_RSP)
-                and len(f.payload) > 4
-                and f.payload[4] in (p.P0_READ_REPLY, p.P0_REPORT)
-            )
+            frame = await session.wait(lambda f: p.is_full_status(self.schema, f))
         except TimeoutError as err:
             received = ", ".join(session.recent_frames) or "none"
             raise JebaoError(

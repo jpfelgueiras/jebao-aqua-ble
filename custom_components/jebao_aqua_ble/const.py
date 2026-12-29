@@ -3,7 +3,7 @@ from datetime import timedelta
 
 DOMAIN = "jebao_aqua_ble"
 CONF_MODEL = "model"
-MODELS = ("pump", "wavemaker")
+MODELS = ("pump", "wavemaker", "doser_read_only")
 
 UPDATE_INTERVAL = timedelta(seconds=60)
 # Keep showing the last verified state across brief RF dropouts.

@@ -86,14 +86,33 @@ class JebaoBleClient:
     async def _read_status(self, session: "_Session") -> dict[str, Any]:
         sn = next(_SN) & 0xFFFFFFFF
         await session.write(p.status_query(self.schema, sn))
-        frame = await session.wait(
-            lambda f: f.cmd == p.CMD_BUSINESS_RSP
-            and len(f.payload) > 4
-            and f.payload[4] == p.P0_READ_REPLY
-        )
-        msg = p.parse_business(self.schema, frame)
+        try:
+            frame = await session.wait(
+                lambda f: f.cmd in (p.CMD_BUSINESS, p.CMD_BUSINESS_RSP)
+                and len(f.payload) > 4
+                and f.payload[4] in (p.P0_READ_REPLY, p.P0_REPORT)
+            )
+        except TimeoutError as err:
+            received = ", ".join(session.recent_frames) or "none"
+            raise JebaoError(
+                f"{self.address}: P0 status reply timed out; recent frames: {received}"
+            ) from err
+        try:
+            msg = p.parse_business(self.schema, frame)
+        except p.ProtocolError as err:
+            bitmap_len = self.schema.bitmap_len
+            bitmap = frame.payload[5 : 5 + bitmap_len].hex()
+            raise JebaoError(
+                f"{self.address}: P0 frame decode failed; "
+                f"cmd={frame.cmd:04x} p0={frame.payload[4]:02x} "
+                f"payload={len(frame.payload)} bitmap={bitmap}: {err}"
+            ) from err
         if "SwitchON" not in msg.values:
-            raise JebaoError(f"{self.address}: status reply without SwitchON")
+            raise JebaoError(
+                f"{self.address}: status reply without SwitchON; "
+                f"cmd={frame.cmd:04x} p0={frame.payload[4]:02x} "
+                f"payload={len(frame.payload)}"
+            )
         return msg.values
 
     async def _run(self, op: Callable[["_Session"], Any]) -> Any:
@@ -119,6 +138,7 @@ class _Session:
         self._char: BleakGATTCharacteristic | None = None
         self._reasm = p.FrameReassembler()
         self._queue: asyncio.Queue[p.Frame] = asyncio.Queue()
+        self.recent_frames: list[str] = []
 
     async def __aenter__(self) -> "_Session":
         device = bluetooth.async_ble_device_from_address(
@@ -152,14 +172,23 @@ class _Session:
     def _on_notify(self, _char: Any, data: bytearray) -> None:
         try:
             for frame in self._reasm.feed(bytes(data)):
-                _LOGGER.debug("%s RX cmd=%04x %s", self.address, frame.cmd, frame.payload.hex())
+                p0_action = (
+                    f" p0={frame.payload[4]:02x}"
+                    if frame.cmd in (p.CMD_BUSINESS, p.CMD_BUSINESS_RSP)
+                    and len(frame.payload) > 4
+                    else ""
+                )
+                summary = f"cmd={frame.cmd:04x} payload={len(frame.payload)}{p0_action}"
+                self.recent_frames.append(summary)
+                del self.recent_frames[:-8]
+                _LOGGER.debug("%s RX %s", self.address, summary)
                 self._queue.put_nowait(frame)
         except p.ProtocolError:
-            _LOGGER.debug("%s: bad notification %s", self.address, bytes(data).hex())
+            _LOGGER.debug("%s: malformed notification (%d bytes)", self.address, len(data))
 
     async def write(self, frame: bytes) -> None:
         assert self._client is not None and self._char is not None
-        _LOGGER.debug("%s TX %s", self.address, frame.hex())
+        _LOGGER.debug("%s TX frame (%d bytes)", self.address, len(frame))
         mtu = getattr(self._client, "mtu_size", 23) or 23
         size = max(20, mtu - 3)
         for i in range(0, len(frame), size):
@@ -179,8 +208,16 @@ class _Session:
 
     async def login(self) -> None:
         await self.write(p.passcode_request())
-        passcode = await self.wait(lambda f: f.cmd == p.CMD_PASSCODE_RSP)
+        try:
+            passcode = await self.wait(lambda f: f.cmd == p.CMD_PASSCODE_RSP)
+        except TimeoutError as err:
+            raise JebaoError(f"{self.address}: passcode response timed out") from err
         await self.write(p.login_request(passcode.payload))
-        reply = await self.wait(lambda f: f.cmd == p.CMD_LOGIN_RSP)
+        try:
+            reply = await self.wait(lambda f: f.cmd == p.CMD_LOGIN_RSP)
+        except TimeoutError as err:
+            raise JebaoError(f"{self.address}: login response timed out") from err
         if not p.login_ok(reply):
-            raise JebaoError(f"{self.address}: login rejected ({reply.payload.hex()})")
+            raise JebaoError(
+                f"{self.address}: login rejected (payload length {len(reply.payload)})"
+            )

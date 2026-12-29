@@ -9,12 +9,14 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .entity import JebaoEntity
-from .protocol import clock_values
+from .protocol import PRODUCT_DOSER_56, clock_values
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
+    if entry.runtime_data.client.schema.product_key == PRODUCT_DOSER_56:
+        return
     async_add_entities([JebaoSyncClock(entry.runtime_data, entry, "sync_clock")])
 
 

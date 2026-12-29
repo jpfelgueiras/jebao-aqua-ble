@@ -8,6 +8,13 @@
           "address": "Bluetooth address",
           "name": "Name",
           "model": "Controller type"
+        },
+        "options": {
+          "model": {
+            "pump": "Return pump",
+            "wavemaker": "Wavemaker",
+            "doser_read_only": "Doser (experimental read-only)"
+          }
         }
       },
       "confirm": {
@@ -15,6 +22,13 @@
         "data": {
           "name": "Name",
           "model": "Controller type"
+        },
+        "options": {
+          "model": {
+            "pump": "Return pump",
+            "wavemaker": "Wavemaker",
+            "doser_read_only": "Doser (experimental read-only)"
+          }
         }
       }
     },
@@ -94,6 +108,9 @@
           "master": "Master",
           "slave": "Slave"
         }
+      },
+      "doser_probe": {
+        "name": "Doser status probe"
       }
     },
     "button": {

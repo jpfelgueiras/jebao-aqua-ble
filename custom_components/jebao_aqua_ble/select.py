@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .entity import JebaoEntity
+from .protocol import PRODUCT_DOSER_56
 
 WAVE_MODES = ["classic", "sine", "random", "constant"]
 # App: PulseTide false = "Pulse", true = "Cross-flow"; only offered in Classic.
@@ -17,7 +18,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     c = entry.runtime_data
-    if c.client.schema.model.endswith("pump"):
+    if c.client.schema.product_key == PRODUCT_DOSER_56 or c.client.schema.model.endswith("pump"):
         return
     async_add_entities([JebaoWaveMode(c, entry, "wave_mode"), JebaoPulseType(c, entry, "pulse_type")])
 

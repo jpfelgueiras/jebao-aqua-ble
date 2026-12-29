@@ -11,9 +11,18 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_ADDRESS, CONF_NAME
 
 from .const import CONF_MODEL, DOMAIN, MODELS
-from .protocol import PRODUCT_PUMP, PRODUCT_WAVEMAKER, parse_advertisement
+from .protocol import (
+    PRODUCT_DOSER_56,
+    PRODUCT_PUMP,
+    PRODUCT_WAVEMAKER,
+    parse_advertisement,
+)
 
-_KEY_MODEL = {PRODUCT_PUMP: "pump", PRODUCT_WAVEMAKER: "wavemaker"}
+_KEY_MODEL = {
+    PRODUCT_PUMP: "pump",
+    PRODUCT_WAVEMAKER: "wavemaker",
+    PRODUCT_DOSER_56: "doser_read_only",
+}
 
 
 def _guess_model(info: BluetoothServiceInfoBleak) -> str | None:

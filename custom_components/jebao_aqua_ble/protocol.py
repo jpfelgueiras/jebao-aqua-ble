@@ -34,6 +34,9 @@ CHAR_UUID = "0000abf7-0000-1000-8000-00805f9b34fb"
 
 PRODUCT_PUMP = "ef4649b70d9a4c0aac513df7c4803a2d"
 PRODUCT_WAVEMAKER = "0bc0064708414a2593b2390ca9dbfff1"
+# Seen on the user's Bluetooth Doser 5.6. Its P0 schema has not been captured;
+# this profile is an explicitly read-only probe based on public 4/5-head schemas.
+PRODUCT_DOSER_56 = "a97b4d69bc7b41648a10cec4e285d919"
 
 
 class ProtocolError(Exception):
@@ -141,10 +144,11 @@ class Schema:
     model: str
     attrs: tuple[Attr, ...]
     enums: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    bitmap_size: int | None = None
 
     @property
     def bitmap_len(self) -> int:
-        return (len(self.attrs) + 7) // 8
+        return self.bitmap_size or (len(self.attrs) + 7) // 8
 
     def attr(self, name: str) -> Attr:
         for a in self.attrs:
@@ -201,8 +205,37 @@ WAVEMAKER_SCHEMA = Schema(
     },
 )
 
-SCHEMAS = {s.product_key: s for s in (PUMP_SCHEMA, WAVEMAKER_SCHEMA)}
-MODEL_SCHEMAS = {"pump": PUMP_SCHEMA, "wavemaker": WAVEMAKER_SCHEMA}
+# Experimental Doser 5.6 profile. Public Jebao 4/5-head definitions provide the
+# provisional layout. The live report length currently supports fields 0–39;
+# every field remains read-only until the 5.6 schema is confirmed.
+_DOSER_ATTRS = _attrs(
+    [("SwitchON", "bool", 1)]
+    + [(f"channe{i}", "bool", 1) for i in range(1, 9)]
+    + [(f"Timer{i}ON", "bool", 1) for i in range(1, 9)]
+    + [("CALSW", "bool", 1), ("CALSet", "enum", 3)]
+    + [("channelTTL", "uint8", 1)]
+    + [(f"IntervalT{i}", "uint8", 1) for i in range(1, 9)]
+    + [("Calib1", "uint8", 1)]
+    + [(f"CH{i}SWTime", "binary", 96) for i in range(1, 9)]
+    + [("YMDData", "binary", 4), ("HMSData", "binary", 4), ("time1", "uint8", 1),
+       ("OpenCircuit", "bool", 1), ("Fault_UART", "bool", 1)]
+)
+DOSER_SCHEMA = Schema(
+    PRODUCT_DOSER_56,
+    "Bluetooth dosing pump (experimental read-only)",
+    # The live report has 790 data bytes, exactly covering fields 0–39.
+    # Keep the observed six-byte bitmap while omitting the two trailing
+    # fault flags present in the public 4/5-head definitions.
+    tuple(replace(a, writable=False) for a in _DOSER_ATTRS[:40]),
+    bitmap_size=6,
+)
+
+SCHEMAS = {s.product_key: s for s in (PUMP_SCHEMA, WAVEMAKER_SCHEMA, DOSER_SCHEMA)}
+MODEL_SCHEMAS = {
+    "pump": PUMP_SCHEMA,
+    "wavemaker": WAVEMAKER_SCHEMA,
+    "doser_read_only": DOSER_SCHEMA,
+}
 
 
 # ---------------------------------------------------------------- P0

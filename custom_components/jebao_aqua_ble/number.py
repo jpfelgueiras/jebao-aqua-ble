@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .entity import JebaoEntity
+from .protocol import PRODUCT_DOSER_56
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,8 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     c = entry.runtime_data
+    if c.client.schema.product_key == PRODUCT_DOSER_56:
+        return
     specs = PUMP if c.client.schema.model.endswith("pump") else WAVEMAKER
     async_add_entities(JebaoNumber(c, entry, s) for s in specs)
 

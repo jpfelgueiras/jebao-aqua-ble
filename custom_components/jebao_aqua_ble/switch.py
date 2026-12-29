@@ -15,6 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .entity import JebaoEntity
+from .protocol import PRODUCT_DOSER_56
 from .protocol import (
     MAX_FREQUENCY,
     MAX_LEVEL,
@@ -54,6 +55,8 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     c = entry.runtime_data
+    if c.client.schema.product_key == PRODUCT_DOSER_56:
+        return
     async_add_entities(
         [
             JebaoPowerSwitch(c, entry, "power"),

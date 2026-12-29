@@ -10,13 +10,15 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .entity import JebaoEntity
-from .protocol import active_faults
+from .protocol import PRODUCT_DOSER_56, active_faults
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     c = entry.runtime_data
+    if c.client.schema.product_key == PRODUCT_DOSER_56:
+        return
     async_add_entities([JebaoProblem(c, entry, "problem"), JebaoProgram(c, entry, "program")])
 
 

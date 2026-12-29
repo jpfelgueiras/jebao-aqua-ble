@@ -24,4 +24,6 @@ The Jebao mobile app and Home Assistant integration compete for the controller's
 
 ## Live-device observation
 
-Home Assistant discovered the candidate as an `XPG-GAgent` controller and created an integration entry. The first status read could not connect because the device had not advertised recently enough to remain in the scanner's connectable history. The product key and channel schema are still unknown; no dosing commands have been sent.
+Home Assistant discovered the candidate as an `XPG-GAgent` controller and created an integration entry. Its advertisement uses the existing GAgent layout and decodes to product key `a97b4d69bc7b41648a10cec4e285d919`; the device exposes service `0000abf0-0000-1000-8000-00805f9b34fb`. The product key is not in the current schema registry, which is why the config flow could not identify it as a supported model.
+
+The first status read could not connect because the device had not advertised recently enough to remain in the scanner's connectable history. A later scan saw the advertisement at roughly -60 to -76 dBm and Home Assistant reported a connection path. The channel attribute layout is still unknown; no dosing commands have been sent.

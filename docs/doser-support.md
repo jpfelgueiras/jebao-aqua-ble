@@ -23,6 +23,7 @@ The doser gets its own entities; it does not use the pump or wavemaker mode cont
 
 - Main power, per-channel channel controls, calibration, and per-channel schedule enable
   switches.
+- A per-channel dose button that re-arms a channel flag before triggering it.
 - Configured channel count, calibration amount, and per-channel gap setting numbers.
 - Calibration channel select.
 - Doser fault binary sensor for open-circuit and UART flags.
@@ -57,9 +58,11 @@ poll or a full status response after a manual dose, timer, or setting change.
 Schedule encoding is supported by a related Jebao integration, not a capture of this exact
 device. Confirm channel count, schedule display, calibration behavior, interval meaning, and
 schedule write/read-back before treating those operations as verified. The APK shows separate
-master power and Channel N booleans; it does not establish that Channel N is a one-shot dosing
-command. The related integration also labels these as Channel N. Do not treat those switches as
-verified manual-dose controls until their behavior is observed on the pump.
+master power and Channel N booleans; it describes Channel N as a manual switch. On the connected
+Doser 5.6, setting Channel 1 on started the motor for a few seconds while the Home Assistant
+channel flag remained on. The dose amount and the reason the motor stops are not known. The dose
+button clears an already-on channel flag and then sets it again to create a fresh start edge; the
+raw Channel N switch remains available for direct control.
 
 ## Capture notes
 

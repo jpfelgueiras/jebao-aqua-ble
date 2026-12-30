@@ -267,6 +267,30 @@
     "button": {
       "sync_clock": {
         "name": "Sync clock"
+      },
+      "doser_dose_1": {
+        "name": "Dose channel 1"
+      },
+      "doser_dose_2": {
+        "name": "Dose channel 2"
+      },
+      "doser_dose_3": {
+        "name": "Dose channel 3"
+      },
+      "doser_dose_4": {
+        "name": "Dose channel 4"
+      },
+      "doser_dose_5": {
+        "name": "Dose channel 5"
+      },
+      "doser_dose_6": {
+        "name": "Dose channel 6"
+      },
+      "doser_dose_7": {
+        "name": "Dose channel 7"
+      },
+      "doser_dose_8": {
+        "name": "Dose channel 8"
       }
     }
   },
